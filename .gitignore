@@ -1,0 +1,35 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & environment
+.env
+.env.*
+*.pem
+*.key
+
+# Model checkpoints & local torch cache
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+.torch-cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Private / ad-hoc images
+*.local.jpg
+*.local.jpeg
+*.local.png
+private_images/
