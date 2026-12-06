@@ -113,6 +113,19 @@ $env:MODEL_NAME = "efficientnet_b0"
 
 Satu `Dockerfile` memakai `python:3.11-slim`, user non-root (`appuser`), dan menyertakan cache kedua bobot di `/opt/torch-cache` sehingga container dapat berjalan tanpa akses internet.
 
+### 1. Clone Repositori dari GitHub
+
+Jika branch `feat/uas-image-api` belum di-merge ke `main`, clone secara eksplisit dari branch `feat/uas-image-api`:
+
+```bash
+git clone -b feat/uas-image-api https://github.com/okyueki/uas_tpl_api_klasifikasi_gambar.git
+cd uas_tpl_api_klasifikasi_gambar
+```
+
+*(Jika sudah di-merge ke `main`, cukup jalankan `git clone https://github.com/okyueki/uas_tpl_api_klasifikasi_gambar.git`.)*
+
+### 2. Build & Jalankan di Lokal (Windows PowerShell)
+
 ```powershell
 # 1. Build image (menginstal dependensi CPU & meng-cache kedua bobot ImageNet)
 docker build -t uas-image-api:local .
@@ -130,6 +143,29 @@ docker stop uas-image-api-offline
 # 4. Hentikan container saat selesai
 docker stop uas-image-api
 ```
+
+### 3. Deploy di VPS Linux / aaPanel
+
+1. Pastikan **Docker** sudah terpasang di VPS (lewat menu **Docker** di aaPanel atau SSH), dan ruang disk cukup (ukuran image gabungan sekitar `1,43 GB`). Jika RAM VPS terbatas (`1 GB`), siapkan swap `1–2 GB` terlebih dahulu.
+2. Masuk ke folder proyek hasil `git clone`, lalu build dengan BuildKit aktif dan jalankan container agar otomatis hidup kembali saat VPS reboot:
+
+```bash
+# 1. Build image dengan BuildKit (dibutuhkan oleh --mount cache/bind di Dockerfile)
+DOCKER_BUILDKIT=1 docker build -t uas-image-api:local .
+
+# 2. Jalankan container (bind ke localhost untuk dipakai di belakang Reverse Proxy aaPanel)
+docker run -d --restart unless-stopped --name uas-image-api \
+  -p 127.0.0.1:8000:8000 uas-image-api:local
+
+# 3. Verifikasi service aktif
+curl -f http://127.0.0.1:8000/health
+```
+
+3. **Integrasi Reverse Proxy aaPanel (Direkomendasikan):**
+   - Buat website/domain di menu **Website** aaPanel → buka **Reverse proxy** → **Add reverse proxy** dengan Target URL `http://127.0.0.1:8000`.
+   - Pada konfigurasi Nginx site tersebut, pastikan `client_max_body_size` minimal `10M;` agar unggahan gambar hingga batas API (`5 MiB`) tidak tertahan oleh Nginx.
+   - Aktifkan SSL (Let's Encrypt) pada tab **SSL** bila menggunakan domain publik.
+4. **Akses langsung tanpa domain (opsional):** ganti `-p 127.0.0.1:8000:8000` menjadi `-p 8000:8000`, lalu buka port `8000` pada menu **Security** aaPanel dan firewall provider VPS.
 
 ### Troubleshooting Umum
 
