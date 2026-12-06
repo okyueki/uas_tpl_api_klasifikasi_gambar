@@ -47,3 +47,5 @@ desktop.ini
 *.local.jpeg
 *.local.png
 private_images/
+
+/tests
