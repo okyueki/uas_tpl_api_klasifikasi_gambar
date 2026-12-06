@@ -46,51 +46,96 @@ uas-image-api/
   README.md
 ```
 
-## Instalasi & Menjalankan Secara Lokal
+## Prasyarat
 
-Prasyarat: **Python 3.11**.
+- **Mode Lokal:** Python **3.11** (atau `uv` yang otomatis mengunduh Python 3.11).
+- **Mode Container (Disarankan):** Docker Engine / Docker Desktop (mendukung BuildKit).
+
+## Cara Instalasi (Lokal)
+
+Masuk ke folder proyek (`uas-image-api`), lalu pilih salah satu cara membuat virtual environment di bawah ini:
+
+### Opsi A — Menggunakan `uv` (Direkomendasikan jika Python sistem bukan 3.11)
 
 ```powershell
-# 1. Buat & aktifkan virtualenv Python 3.11
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+# 1. Buat virtualenv Python 3.11 beserta pip
+uv venv .venv --python 3.11 --seed
 
 # 2. Pasang PyTorch + torchvision CPU wheels dari indeks resmi PyTorch CPU
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1 torchvision==0.29.1
+
+# 3. Pasang dependensi aplikasi + test/benchmark (atau ganti requirements-dev.txt -> requirements.txt untuk runtime saja)
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+
+# 4. Verifikasi tidak ada konflik dependensi
+.\.venv\Scripts\python.exe -m pip check
+```
+
+### Opsi B — Menggunakan `venv` Bawaan Python 3.11
+
+**Windows (PowerShell):**
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1 torchvision==0.29.1
-
-# 3. Pasang dependensi web & validasi gambar (atau requirements-dev.txt untuk test & benchmark)
 pip install -r requirements-dev.txt
-
-# 4. Verifikasi konsistensi dependensi
 pip check
+```
 
-# 5. Jalankan server lokal (default: mobilenet_v3_large)
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+**Linux / macOS (Bash):**
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1 torchvision==0.29.1
+pip install -r requirements-dev.txt
+pip check
+```
+
+> **Catatan:** Jangan menggabungkan wheel PyTorch CPU dengan indeks default PyPI tanpa `--index-url https://download.pytorch.org/whl/cpu`, karena PyPI dapat mengunduh paket CUDA yang jauh lebih besar.
+
+## Menjalankan Secara Lokal
+
+```powershell
+# Default: mobilenet_v3_large
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Untuk mengganti kandidat model secara lokal:
 
 ```powershell
 $env:MODEL_NAME = "efficientnet_b0"
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-## Menjalankan dengan Docker
+## Cara Instalasi & Menjalankan via Docker
 
 Satu `Dockerfile` memakai `python:3.11-slim`, user non-root (`appuser`), dan menyertakan cache kedua bobot di `/opt/torch-cache` sehingga container dapat berjalan tanpa akses internet.
 
 ```powershell
-# Build image
+# 1. Build image (menginstal dependensi CPU & meng-cache kedua bobot ImageNet)
 docker build -t uas-image-api:local .
 
-# Jalankan default (mobilenet_v3_large)
+# 2. Jalankan default (mobilenet_v3_large)
 docker run --rm -d --name uas-image-api -p 127.0.0.1:8000:8000 uas-image-api:local
 
 # Atau jalankan kandidat kedua (efficientnet_b0)
 docker run --rm -d --name uas-image-api -e MODEL_NAME=efficientnet_b0 -p 127.0.0.1:8000:8000 uas-image-api:local
+
+# 3. (Opsional) Uji mode offline tanpa jaringan
+docker run --rm -d --name uas-image-api-offline --network none uas-image-api:local
+docker stop uas-image-api-offline
+
+# 4. Hentikan container saat selesai
+docker stop uas-image-api
 ```
 
-*(Catatan: jika port host `8000` dipakai proses lain, gunakan mapping seperti `-p 127.0.0.1:18000:8000`. Jika terminal memakai `http_proxy`, tambahkan `--noproxy "*"` pada `curl.exe` untuk localhost.)*
+### Troubleshooting Umum
+
+- **Port `8000` sudah terpakai di host:** Ganti port host menjadi misalnya `18000` (`-p 127.0.0.1:18000:8000` atau `--port 18000`), lalu akses `http://127.0.0.1:18000`.
+- **Error `curl` ke `127.0.0.1` saat memakai proxy:** Tambahkan `--noproxy "*"` pada perintah `curl.exe` agar trafik localhost tidak dilewatkan ke HTTP proxy.
+- **`docker build` gagal karena `http_proxy` lokal (`127.0.0.1:...`):** Hapus sementara variabel `http_proxy`/`https_proxy` di shell sebelum menjalankan `docker build`.
 
 ## Contoh Penggunaan & Swagger UI
 
