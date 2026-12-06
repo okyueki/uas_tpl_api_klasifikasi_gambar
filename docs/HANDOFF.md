@@ -3,11 +3,11 @@
 - **Tanggal:** 2026-12-06
 - **Branch:** `feat/uas-image-api`
 - **Tahap terakhir terverifikasi:**
-  - Task 2 selesai: `app/model.py` diimplementasikan via TDD (`tests/test_model.py` 7/7 lulus); `tests/test_integration.py` untuk kedua model nyata (`mobilenet_v3_large` & `efficientnet_b0`) dengan 3 foto berlisensi CC0 Wikimedia Commons + 1 varian PNG lulus (2/2).
+  - Task 3 selesai: `app/main.py` diimplementasikan via TDD (`tests/test_api.py` gagal sebelum implementasi, lalu seluruh 30 unit test pada `pytest -q -m "not integration"` lulus). Smoke test Uvicorn lokal (`127.0.0.1:18000`, karena port host `8000` dipakai PID 4352) mengembalikan `{"status":"ok"}` untuk `/health` dan prediksi valid untuk JPEG & PNG.
 - **File yang dibuat/berubah:**
-  - `app/model.py`, `tests/test_model.py`, `tests/test_integration.py`, `tests/fixtures/*`, `docs/HANDOFF.md`
+  - `app/main.py`, `tests/test_api.py`, `docs/HANDOFF.md`
 - **Perintah verifikasi terakhir:**
-  - `.\.venv\Scripts\python.exe -m pytest tests/test_model.py -q` -> `7 passed`
-  - `.\.venv\Scripts\python.exe -m pytest tests/test_integration.py -q -s -m integration` -> `2 passed`
-- **Masalah terbuka:** Belum ada.
-- **Langkah berikutnya:** Verifikasi `tests/test_api.py` gagal (RED), lalu implementasikan `app/main.py` (GREEN).
+  - `.\.venv\Scripts\python.exe -m pytest -q -m "not integration"` -> `30 passed, 2 deselected`
+  - Uvicorn live curl (`--noproxy "*"` pada `127.0.0.1:18000`): `/health` 200, `/predict` JPEG & PNG 200.
+- **Masalah terbuka:** Port host `8000` dipakai proses Python lain (PID 4352); di host pengujian port binding memakai `18000:8000` sementara internal container tetap `8000`.
+- **Langkah berikutnya:** Buat `Dockerfile`, build `uas-image-api:local`, dan jalankan smoke test serta uji offline (`--network none`) untuk kedua nilai `MODEL_NAME`.
