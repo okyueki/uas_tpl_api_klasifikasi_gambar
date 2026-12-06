@@ -3,11 +3,12 @@
 - **Tanggal:** 2026-12-06
 - **Branch:** `feat/uas-image-api`
 - **Tahap terakhir terverifikasi:**
-  - Task 3 selesai: `app/main.py` diimplementasikan via TDD (`tests/test_api.py` gagal sebelum implementasi, lalu seluruh 30 unit test pada `pytest -q -m "not integration"` lulus). Smoke test Uvicorn lokal (`127.0.0.1:18000`, karena port host `8000` dipakai PID 4352) mengembalikan `{"status":"ok"}` untuk `/health` dan prediksi valid untuk JPEG & PNG.
+  - Review ponytail & optimasi diterapkan (`app/images.py`, `app/model.py`, `app/main.py`, `Dockerfile`, `scripts/benchmark.py`); 30/30 unit test lulus.
+  - Task 4 selesai: `uas-image-api:local` (`1.43GB` disk / `324MB` content size, non-root `appuser`), smoke test host (`127.0.0.1:18000->8000`) dan uji offline `--network none` lulus untuk `mobilenet_v3_large` (default) dan `efficientnet_b0`.
 - **File yang dibuat/berubah:**
-  - `app/main.py`, `tests/test_api.py`, `docs/HANDOFF.md`
+  - `Dockerfile`, `scripts/benchmark.py`, `app/images.py`, `app/model.py`, `app/main.py`, `docs/HANDOFF.md`
 - **Perintah verifikasi terakhir:**
   - `.\.venv\Scripts\python.exe -m pytest -q -m "not integration"` -> `30 passed, 2 deselected`
-  - Uvicorn live curl (`--noproxy "*"` pada `127.0.0.1:18000`): `/health` 200, `/predict` JPEG & PNG 200.
-- **Masalah terbuka:** Port host `8000` dipakai proses Python lain (PID 4352); di host pengujian port binding memakai `18000:8000` sementara internal container tetap `8000`.
-- **Langkah berikutnya:** Buat `Dockerfile`, build `uas-image-api:local`, dan jalankan smoke test serta uji offline (`--network none`) untuk kedua nilai `MODEL_NAME`.
+  - Docker host smoke + `--network none` offline tests -> 200 OK `/health` dan `/predict` untuk kedua model.
+- **Masalah terbuka:** Belum ada.
+- **Langkah berikutnya:** Jalankan eksperimen benchmark Task 4b urutan A–B lalu B–A (`--cpus=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) + sampling memori `docker stats`.

@@ -13,20 +13,8 @@ from pydantic import BaseModel, Field
 from app.images import MAX_BYTES, ImageValidationError, decode_image
 from app.model import ImageClassifier
 
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-
-def _configure_app_logging() -> None:
-    app_logger = logging.getLogger("app")
-    if not app_logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
-        app_logger.addHandler(handler)
-    app_logger.setLevel(logging.INFO)
-    app_logger.propagate = False
-
-
-_configure_app_logging()
 
 
 class HealthResponse(BaseModel):
@@ -71,13 +59,13 @@ def create_app(
         lifespan=lifespan,
     )
 
-    @application.get("/health", response_model=HealthResponse)
+    @application.get("/health")
     def health(classifier: ClassifierDep) -> HealthResponse:
         if classifier is None:
             raise HTTPException(status_code=503, detail="Model not ready")
         return HealthResponse(status="ok")
 
-    @application.post("/predict", response_model=PredictionResponse)
+    @application.post("/predict")
     def predict(
         file: Annotated[UploadFile, File()],
         classifier: ClassifierDep,
@@ -99,7 +87,10 @@ def create_app(
         try:
             result = classifier.predict(image)
         except Exception as exc:
-            logger.exception("Image inference failed for model=%s", getattr(classifier, "model_name", "unknown"))
+            logger.exception(
+                "Image inference failed for model=%s",
+                getattr(classifier, "model_name", "unknown"),
+            )
             raise HTTPException(status_code=500, detail="Inference failed") from exc
         finally:
             image.close()

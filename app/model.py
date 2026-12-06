@@ -6,7 +6,6 @@ import logging
 import math
 import os
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from typing import Any
 
 import torch
@@ -17,24 +16,16 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_NAME = "mobilenet_v3_large"
 
-
-@dataclass(frozen=True)
-class _ModelSpec:
-    builder_attr: str
-    weights_enum_attr: str
-    weights_member: str
-
-
-MODEL_SPECS: dict[str, _ModelSpec] = {
-    "mobilenet_v3_large": _ModelSpec(
-        builder_attr="mobilenet_v3_large",
-        weights_enum_attr="MobileNet_V3_Large_Weights",
-        weights_member="IMAGENET1K_V2",
+MODEL_SPECS: dict[str, tuple[str, str, str]] = {
+    "mobilenet_v3_large": (
+        "mobilenet_v3_large",
+        "MobileNet_V3_Large_Weights",
+        "IMAGENET1K_V2",
     ),
-    "efficientnet_b0": _ModelSpec(
-        builder_attr="efficientnet_b0",
-        weights_enum_attr="EfficientNet_B0_Weights",
-        weights_member="IMAGENET1K_V1",
+    "efficientnet_b0": (
+        "efficientnet_b0",
+        "EfficientNet_B0_Weights",
+        "IMAGENET1K_V1",
     ),
 }
 
@@ -69,17 +60,17 @@ class ImageClassifier:
                 f"Unsupported MODEL_NAME: {raw_name!r}. Expected one of: {allowed}."
             )
 
-        weights_enum = getattr(models, spec.weights_enum_attr)
-        weights: Any = getattr(weights_enum, spec.weights_member)
-        builder = getattr(models, spec.builder_attr)
+        builder_attr, weights_enum_attr, weights_member = spec
+        weights_enum = getattr(models, weights_enum_attr)
+        weights: Any = getattr(weights_enum, weights_member)
+        builder = getattr(models, builder_attr)
 
-        model = builder(weights=weights)
-        model = model.to("cpu")
+        model = builder(weights=weights).to("cpu")
         model.eval()
 
         categories = list(weights.meta["categories"])
         transforms = weights.transforms()
-        weights_label = f"{spec.weights_enum_attr}.{spec.weights_member}"
+        weights_label = f"{weights_enum_attr}.{weights_member}"
 
         logger.info(
             "Loaded model=%s weights=%s categories=%d torch_threads=%d",

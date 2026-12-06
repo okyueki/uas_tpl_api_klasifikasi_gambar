@@ -13,7 +13,6 @@ SUPPORTED_CONTENT_TYPES: dict[str, str] = {
     "image/jpeg": "JPEG",
     "image/png": "PNG",
 }
-SUPPORTED_IMAGE_FORMATS: frozenset[str] = frozenset(SUPPORTED_CONTENT_TYPES.values())
 
 
 class ImageValidationError(Exception):
@@ -47,6 +46,7 @@ def decode_image(data: bytes, content_type: str | None) -> Image.Image:
     buf = io.BytesIO(data)
     img: Image.Image | None = None
     transposed: Image.Image | None = None
+    result: Image.Image | None = None
     try:
         img = Image.open(buf)
 
@@ -60,7 +60,7 @@ def decode_image(data: bytes, content_type: str | None) -> Image.Image:
             )
 
         actual_format = (img.format or "").upper()
-        if actual_format not in SUPPORTED_IMAGE_FORMATS:
+        if actual_format not in SUPPORTED_CONTENT_TYPES.values():
             raise ImageValidationError(
                 415,
                 f"Unsupported image format: {actual_format or 'unknown'}.",
@@ -71,12 +71,11 @@ def decode_image(data: bytes, content_type: str | None) -> Image.Image:
                 f"Content-Type '{media_type}' does not match actual format '{actual_format}'.",
             )
 
-        # Force full pixel stream decode so truncated or corrupt streams fail here.
+        # Force full pixel stream decode so truncated streams fail and buf can close safely.
         img.load()
         transposed = ImageOps.exif_transpose(img)
-        if transposed.mode == "RGB":
-            return transposed.copy()
-        return transposed.convert("RGB")
+        result = transposed if transposed.mode == "RGB" else transposed.convert("RGB")
+        return result
     except ImageValidationError:
         raise
     except Image.DecompressionBombError as exc:
@@ -87,8 +86,8 @@ def decode_image(data: bytes, content_type: str | None) -> Image.Image:
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
         raise ImageValidationError(400, "Invalid, corrupt, or truncated image file.") from exc
     finally:
-        if transposed is not None and transposed is not img:
+        if transposed is not None and transposed is not img and transposed is not result:
             transposed.close()
-        if img is not None:
+        if img is not None and img is not result:
             img.close()
         buf.close()
