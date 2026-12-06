@@ -1,0 +1,33 @@
+# Git & IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & env
+.env
+.env.*
+*.pem
+*.key
+
+# Checkpoints & local data
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+private_images/
+
+# Non-runtime files
+tests/
+docs/
+scripts/
+*.md
+pytest.ini
+requirements-dev.txt
