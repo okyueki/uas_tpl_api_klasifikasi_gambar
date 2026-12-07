@@ -28,7 +28,7 @@
 | Preprocessing | weights.transforms() |
 | Label | weights.meta["categories"] (jangan ubah spasi/nama) |
 | Inference | CPU, eval(), torch.inference_mode(), softmax(dim=1), argmax |
-| Deployment | Python 3.11 slim, satu proses Uvicorn, port 8000, user non-root |
+| Deployment | Python 3.11 slim, satu proses Uvicorn, port 5100, user non-root |
 | Batas input | JPEG/PNG, maksimal 5 MiB (5242880 byte) dan 20 juta piksel |
 | Penyimpanan | tidak menyimpan gambar pengguna |
 | Dependensi | versi exact yang kompatibel dan teruji; torch/torchvision CPU dari indeks resmi |
@@ -123,15 +123,15 @@ image-classification-api/
 - [ ] Tulis tests/test_api.py memakai TestClient dalam context manager dengan fake loader: health 200, predict 200 JPEG/PNG, label dan confidence sama dengan fake, loader dipanggil sekali pada beberapa request, file hilang 422, empty/corrupt/MIME mismatch 400, format lain 415, oversize 413, model unavailable 503, inferensi exception 500 generik, startup load failure benar-benar gagal.
 - [ ] Jalankan python -m pytest tests/test_api.py -q; verifikasi gagal.
 - [ ] Implementasikan lifespan, GET /health, POST /predict dengan response model Pydantic (confidence 0..1), validation error handling dan logging sesuai kontrak. Jangan memuat bobot saat import. Tidak ada upload tersimpan.
-- [ ] Jalankan python -m pytest -q -m "not integration"; semua lulus. Jalankan uvicorn app.main:app --host 127.0.0.1 --port 8000, lalu curl health dan upload foto nyata. Catat output. Commit lokal jika tersedia.
+- [ ] Jalankan python -m pytest -q -m "not integration"; semua lulus. Jalankan uvicorn app.main:app --host 127.0.0.1 --port 5100, lalu curl health dan upload foto nyata. Catat output. Commit lokal jika tersedia.
 
 ### Task 4 — Docker
 - [ ] Buat satu Dockerfile dengan Python 3.11 slim, instalasi tepat versi CPU, TORCH_HOME tetap (mis. /opt/torch-cache); cache kedua bobot resmi saat build secara eksplisit; pastikan proses build tidak meninggalkan MODEL_NAME yang memaksa kandidat terakhir; set izin baca untuk non-root. Runtime tidak membutuhkan internet untuk download ulang.
 - [ ] Buat .dockerignore dan .gitignore: kecualikan virtualenv, cache, .git (Docker), secrets, model checkpoints dan gambar pribadi. Jangan mengecualikan file yang diperlukan.
 - [ ] docker build -t uas-image-api:local .
-- [ ] docker run --rm -d --name uas-image-api -p 127.0.0.1:8000:8000 uas-image-api:local
-- [ ] curl -f http://127.0.0.1:8000/health
-- [ ] curl -f -F "file=@path/to/test.jpg;type=image/jpeg" http://127.0.0.1:8000/predict (ganti path dengan fixture aktual).
+- [ ] docker run --rm -d --name uas-image-api -p 127.0.0.1:5100:5100 uas-image-api:local
+- [ ] curl -f http://127.0.0.1:5100/health
+- [ ] curl -f -F "file=@path/to/test.jpg;type=image/jpeg" http://127.0.0.1:5100/predict (ganti path dengan fixture aktual).
 - [ ] Uji ulang container dengan --network none, tanpa publikasi port; gunakan docker exec dengan Python urllib ke localhost di dalam container untuk health dan satu prediksi multipart. Ini membuktikan cache weights tersedia offline.
 - [ ] Ulangi smoke test dan uji offline untuk kedua nilai MODEL_NAME. Rekam log, docker image ls, hasil request dan stop container milik proyek saja. Jangan menghapus container lain. Commit lokal jika tersedia.
 - [ ] Jika Docker daemon atau akses download tidak tersedia, catat BLOCKED dengan error nyata, jangan klaim lulus.
@@ -145,8 +145,8 @@ image-classification-api/
 Set-Location 'D:\Kuliah\UAS\uas-image-api'
 docker build -t uas-image-api:local .
 $model = 'mobilenet_v3_large'
-docker run -d --rm --name uas-image-api --cpus=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e MODEL_NAME=$model -p 127.0.0.1:8000:8000 uas-image-api:local
-curl.exe -f http://127.0.0.1:8000/health
+docker run -d --rm --name uas-image-api --cpus=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e MODEL_NAME=$model -p 127.0.0.1:5100:5100 uas-image-api:local
+curl.exe -f http://127.0.0.1:5100/health
 # Setelah pengukuran selesai:
 docker stop uas-image-api
 ```

@@ -161,7 +161,7 @@ def run_benchmark(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark /predict endpoint latency.")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--base-url", default="http://127.0.0.1:5100")
     parser.add_argument("--model-label", required=True)
     parser.add_argument("--round-label", default="R1")
     parser.add_argument("--warmup", type=int, default=5)

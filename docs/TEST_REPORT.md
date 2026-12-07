@@ -69,8 +69,8 @@ Sumber foto uji didokumentasikan di [tests/fixtures/SOURCES.md](../tests/fixture
 
 ```powershell
 $model = 'mobilenet_v3_large' # ulangi dengan 'efficientnet_b0'
-docker run -d --rm --name uas-image-api --cpus=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e MODEL_NAME=$model -p 127.0.0.1:8000:8000 uas-image-api:local
-.\.venv\Scripts\python.exe scripts\benchmark.py --base-url http://127.0.0.1:8000 --model-label $model --round-label R1 --warmup 5 --cycles 10 --csv-out docs\benchmark_results.csv
+docker run -d --rm --name uas-image-api --cpus=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e MODEL_NAME=$model -p 127.0.0.1:5100:5100 uas-image-api:local
+.\.venv\Scripts\python.exe scripts\benchmark.py --base-url http://127.0.0.1:5100 --model-label $model --round-label R1 --warmup 5 --cycles 10 --csv-out docs\benchmark_results.csv
 docker stop uas-image-api
 ```
 
