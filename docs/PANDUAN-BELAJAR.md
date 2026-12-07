@@ -308,6 +308,8 @@ docker logs uas-belajar
 
 **Hasil yang diharapkan.** Image berhasil dibuat sebagai `linux/amd64` atau `linux/arm64` dengan user `appuser`. Kedua konfigurasi model menampilkan log bobot yang sesuai dan melayani prediksi. Saat build di mesin masing-masing, platform dipilih dari lingkungan Docker. Untuk membagikan satu tag registry ke mesin dengan arsitektur berbeda, buat kedua varian dengan Buildx dan uji masing-masing. [Build multi-platform](https://docs.docker.com/build/building/multi-platform/)
 
+Jika build pada Debian/aaPanel gagal dengan `Network is unreachable` saat memasang PyTorch, bandingkan akses dari host dengan akses dari container. Jika hanya jaringan default container yang gagal, coba jaringan host untuk build seperti pada panduan aaPanel. [Langkah diagnosis dan build di aaPanel](../README.md#jika-build-gagal-mengakses-pytorch-di-aapanel)
+
 ## 11. Buktikan prediksi berjalan offline
 
 1. Buat `scripts/check_offline.py` dari lampiran. Skrip latihan ini memakai pustaka standar Python dan menguji HTTP dari dalam container. Buat container tanpa akses jaringan dan tanpa pemetaan port.
@@ -430,12 +432,14 @@ Mulai dari perintah pertama yang gagal. Catat nama perintah, lokasi kerja, bagia
 | `git`, `uv`, `docker` atau `curl` tidak dikenali | Pasang alatnya dan buka ulang terminal sesudah instalasi. Di PowerShell, pakai `curl.exe` agar memanggil program curl. Swagger bisa menggantikan curl untuk uji manual. |
 | `No module named pytest`, `fastapi`, atau `app` | Jalankan dari root proyek dan cek `$py` menunjuk interpreter yang dipakai saat instalasi. Pastikan `app/__init__.py` serta file modul sudah ada. Cek `-m pip check` dan pasang ulang dari `requirements-dev.txt` bila paket belum terpasang. |
 | `uv trampoline ... permission denied` | Jalankan dari terminal pengguna yang memiliki akses ke Python dan folder proyek. Jika virtual environment disalin dari komputer lain, buat ulang `.venv` di mesin sendiri. Jika akses tetap dibatasi, gunakan jalur pengembangan Docker. |
+| Build pip menampilkan `Network is unreachable` | Jika host bisa membuka indeks PyTorch dan container default gagal, coba build dengan jaringan host setelah tes koneksinya berhasil. Saat menjalankan API, pakai pemetaan port biasa. [Diagnosis di aaPanel](../README.md#jika-build-gagal-mengakses-pytorch-di-aapanel) |
 | `No matching distribution found` untuk torch atau torchvision | Periksa Python 3.11 64-bit, arsitektur, versi kedua paket, dan indeks CPU. Periksa dengan `python -c "import platform; print(platform.machine())"` memakai interpreter proyek. Jika wheel host memang tidak tersedia, gunakan Docker. |
 | `operator torchvision::nms does not exist` atau DLL gagal dimuat | Cek bahwa torch dan torchvision berasal dari indeks CPU yang sama dan dipasang pada interpreter yang sama. Buat ulang environment latihan yang bersih jika sebelumnya tercampur dengan paket lain. |
 | FastAPI meminta `python-multipart` | Instal dependensi pada interpreter yang menjalankan Uvicorn. Jika paket lain bernama `multipart` ikut terpasang di environment latihan, hapus paket tersebut dari environment itu dan pasang kembali `python-multipart` sesuai versi proyek. |
 | Tes integrasi atau build berhenti saat mengunduh bobot | Cek URL yang disebut di log, internet, proxy kampus, izin tulis cache dan ruang disk. Gunakan host berjaringan untuk build pertama. Jika cache bobot terpotong, unduh ulang file checkpoint yang dilaporkan bermasalah. |
 | `Unsupported MODEL_NAME` | Nilai yang sah hanya `mobilenet_v3_large` dan `efficientnet_b0`. Hapus variabel untuk memakai default. Lihat konfigurasi di log saat startup. |
 | `Connection refused` atau browser gagal tersambung | Cek log startup. Untuk container, cek `docker ps -a`, `docker logs NAMA_CONTAINER` dan `docker port NAMA_CONTAINER`. Cek pemetaan host/container dan bahwa server di dalam container memakai `0.0.0.0`. |
+| HTTP 404 di alamat dasar | API menyediakan `/docs`, `/health`, dan `/predict`. Buka path dan port host yang sesuai. Jika container gagal bind port, respons dari port lama bisa berasal dari layanan lain. |
 | `address already in use` atau `port is already allocated` | Hentikan proses latihan lama atau ubah port host menjadi 5101. Untuk Docker gunakan `-p 127.0.0.1:5101:5100`; untuk Uvicorn lokal gunakan `--port 5101`. Sesuaikan tautan Swagger, health, dan `--base-url` benchmark. |
 | `curl: (26)` saat unggah gambar | Pastikan file ada, path mengarah ke file dari root proyek, dan argumen `-F` dikutip. Di PowerShell gunakan `Test-Path tests/fixtures/golden_retriever.jpg`. Di Bash/Zsh gunakan `ls tests/fixtures`. |
 | HTTP 400 | File kosong, rusak/terpotong, atau tipe MIME yang dikirim tidak cocok dengan format asli gambar. Ekspor ulang lewat editor dan gunakan `type=image/jpeg` atau `type=image/png` sesuai hasil ekspor. |
@@ -452,6 +456,33 @@ Mulai dari perintah pertama yang gagal. Catat nama perintah, lokasi kerja, bagia
 | Foto menghasilkan label yang tidak diduga | Gunakan objek yang mudah terlihat dan kelas yang tersedia di ImageNet. Bandingkan log antar-model. Catat prediksi sebenarnya walau berbeda dari tebakan awal. |
 | File tes tidak muncul di `git status` | Jalankan `git check-ignore -v tests/test_api.py`. Hapus aturan ignore seluruh `/tests/` dari repo latihan bila ada. Aturan `tests/` pada `.dockerignore` masih sesuai karena tes berjalan di luar image runtime. |
 | `git push` gagal karena autentikasi atau `repository not found` | Periksa URL dengan `git remote -v`, hak akses akun, dan metode autentikasi GitHub. Jangan menaruh token di URL atau README. |
+
+## Merekam ulang demo di aaPanel
+
+1. List container dari folder proyek di SSH agar nama, image, status, dan portnya terlihat.
+
+```bash
+docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'
+ss -ltn '( sport = :5100 or sport = :5101 )'
+```
+
+2. Jika ingin mulai dengan container kosong, pastikan `uas-image-api-5101` memang container tugas kalian. Jika statusnya `Up`, hentikan, lalu hapus dengan dua perintah berikut. Jika sudah berhenti, cukup jalankan `docker rm`. Image dan cache build masih tersedia untuk rekaman berikutnya.
+
+```bash
+docker stop uas-image-api-5101
+docker rm uas-image-api-5101
+```
+
+3. Rekam build dari folder yang berisi Dockerfile. Pada server aaPanel yang koneksi default containernya gagal, perintah yang berhasil adalah `docker build --network=host --progress=plain -t uas-image-api:local .`. Docker bisa menampilkan `CACHED` pada tahap yang sudah pernah selesai. Jika ingin menampilkan ulang semua tahapan instalasi di video, tambahkan `--no-cache`. Paket yang tersimpan di cache pip masih bisa dipakai ulang.
+4. Jalankan container seperti pada langkah deploy README dengan `-p 127.0.0.1:5101:5100`. Port `5101` berada di host, sementara `5100` berada di dalam container. Tunggu log `Application startup complete`, lalu tampilkan hasil `curl -fsS http://127.0.0.1:5101/health`. [Perintah menjalankan di aaPanel](../README.md#4-deploy-di-vps-linux--aapanel)
+5. Untuk membuka Swagger dari laptop tanpa memublikasikan port API, buka terminal di laptop dan jalankan perintah berikut. Ganti `USER` dan `IP_SERVER` dengan akun SSH serta alamat server kalian. Biarkan sesi SSH terbuka, lalu kunjungi <http://127.0.0.1:15101/docs> di browser laptop. Jika sudah memakai HTTPS reverse proxy, gunakan `/docs` pada domain tersebut.
+
+```bash
+ssh -L 15101:127.0.0.1:5101 USER@IP_SERVER
+```
+
+6. Tampilkan satu prediksi yang kelasnya tersedia, misalnya `golden retriever` atau `banana`. Untuk menjelaskan batasan, tampilkan durian atau semangka sebagai contoh opsional. Kedua nama buah tersebut tidak tersedia sebagai label ImageNet pada model proyek. API tetap mengembalikan kelas dengan skor paling tinggi dari label yang tersedia. [Label TorchVision](https://github.com/pytorch/vision/blob/main/torchvision/models/_meta.py#L954-L963)
+7. Jaga durasi demo UAS maksimal tiga menit. Jika build berlangsung lama, rekam pembukaan dan hasil akhirnya, lalu potong bagian menunggu. Sediakan waktu untuk hasil health, satu unggahan, dan alasan pemilihan model.
 
 ## Latihan untuk mengecek pemahaman
 

@@ -49,6 +49,11 @@ Sumber foto uji didokumentasikan di [tests/fixtures/SOURCES.md](../tests/fixture
 | Docker Host Smoke (`MODEL_NAME=efficientnet_b0`) | `model=efficientnet_b0 weights=EfficientNet_B0_Weights.IMAGENET1K_V1 categories=1000 torch_threads=6` | `/health` `200 {"status":"ok"}`; `/predict` JPEG `golden retriever` (`0.8515`), PNG `cup` (`0.3191`) |
 | Docker Offline (`--network none`, `efficientnet_b0`) | `model=efficientnet_b0 ... torch_threads=6` | `OFFLINE_HEALTH: 200 {"status":"ok"}`; `OFFLINE_PREDICT: 200 {"label":"golden retriever","confidence":0.8515036702156067}` |
 
+### Catatan deploy Debian dengan aaPanel
+
+- HTTPS ke indeks CPU PyTorch memberi `HTTP 200` dari host dan gagal dengan `[Errno 101] Network is unreachable` dari container yang memakai jaringan default. Tes container dengan jaringan host memberi `HTTP 200`, lalu `docker build --network=host --progress=plain -t uas-image-api:local .` sukses memasang paket, mengunduh bobot untuk kedua model, dan mengekspor image.
+- Peluncuran pertama gagal karena port host `127.0.0.1:5100` sudah dipakai. Panduan deploy memakai port host `5101` dengan port internal container `5100`. Penyebab spesifik gangguan jaringan default Docker belum diperiksa. [Langkah reproduksi dan penanganan error](../README.md#4-deploy-di-vps-linux--aapanel)
+
 ---
 
 ## 4. Eksperimen Benchmark CPU (Task 4b: Urutan A–B lalu B–A)
@@ -80,4 +85,4 @@ docker stop uas-image-api
 
 - Pengukuran latency dan RAM dilakukan untuk **1 request aktif berurutan** pada batas `--cpus=1` di host Windows/Docker Desktop; throughput trafik paralel dan kapasitas VPS minimum memerlukan uji beban terpisah.
 - Sampling `docker stats` (~0,51s) cukup rapat untuk durasi ~11 detik per putaran, namun lonjakan memori sub-500 ms di antara tick tetap mungkin tidak tertangkap.
-- **Status pengumpulan (PARTIAL / belum dipublikasikan):** Repo GitHub remote belum dibuat/di-push (butuh otorisasi & remote pemilik akun) dan video demo maksimal 3 menit belum direkam oleh pemilik akun.
+- **Status pengumpulan:** Repositori sudah tersedia di GitHub. Untuk pengumpulan, pastikan tautan mengarah ke branch yang memuat versi final, lalu sertakan video demo maksimal tiga menit yang bisa dibuka penilai.

@@ -166,30 +166,64 @@ Gunakan `docker stop uas-image-api` untuk menghentikan API lokal saat selesai.
 
 ### 4. Deploy di VPS Linux / aaPanel
 
-1. Pastikan **Docker** sudah terpasang di VPS (lewat menu **Docker** di aaPanel atau SSH), dan ruang disk cukup (ukuran image gabungan sekitar `1,43 GB`). Jika RAM VPS terbatas (`1 GB`), siapkan swap `1–2 GB` terlebih dahulu.
-2. Masuk ke folder proyek hasil `git clone`, lalu build dengan BuildKit aktif dan jalankan container agar otomatis hidup kembali saat VPS reboot:
+1. Masuk ke server lewat SSH, buka folder yang berisi `Dockerfile`, lalu periksa Docker dan port host. Contoh ini memakai port host `5101` karena `5100` sudah terpakai di server pengujian. Uvicorn tetap berjalan di port `5100` di dalam container.
 
 ```bash
-# 1. Build image dengan BuildKit (dibutuhkan oleh --mount cache/bind di Dockerfile)
-DOCKER_BUILDKIT=1 docker build -t uas-image-api:local .
-
-# 2. Jalankan container (bind ke localhost untuk dipakai di belakang Reverse Proxy aaPanel)
-docker run -d --restart unless-stopped --name uas-image-api \
-  -p 127.0.0.1:5100:5100 uas-image-api:local
-
-# 3. Verifikasi service aktif
-curl -f http://127.0.0.1:5100/health
+docker version
+ss -ltn '( sport = :5100 or sport = :5101 )'
 ```
 
-3. **Integrasi Reverse Proxy aaPanel (Direkomendasikan):**
-   - Buat website/domain di menu **Website** aaPanel → buka **Reverse proxy** → **Add reverse proxy** dengan Target URL `http://127.0.0.1:5100`.
-   - Pada konfigurasi Nginx site tersebut, pastikan `client_max_body_size` minimal `10M;` agar unggahan gambar hingga batas API (`5 MiB`) tidak tertahan oleh Nginx.
-   - Aktifkan SSL (Let's Encrypt) pada tab **SSL** bila menggunakan domain publik.
-4. **Akses langsung tanpa domain (opsional):** ganti `-p 127.0.0.1:5100:5100` menjadi `-p 5100:5100`, lalu buka port `5100` pada menu **Security** aaPanel dan firewall provider VPS.
+2. Build image dengan BuildKit. Jika log berulang kali menampilkan `Network is unreachable` saat memasang PyTorch, ikuti pengecekan di bawah.
+
+```bash
+docker build --progress=plain -t uas-image-api:local .
+```
+
+3. Jalankan container dengan pemetaan port ke localhost. Jika `5101` sudah dipakai, pilih port host yang masih bebas dan sesuaikan URL health, prediksi, dan target reverse proxy.
+
+```bash
+docker run -d --restart unless-stopped --name uas-image-api-5101 \
+  -p 127.0.0.1:5101:5100 uas-image-api:local
+docker ps -a --filter name=uas-image-api-5101
+docker logs --tail 40 uas-image-api-5101
+```
+
+4. Tunggu hingga log menampilkan `Application startup complete`. Uji kesehatan API dan satu prediksi dari server. Health yang berhasil mengembalikan `{"status":"ok"}`. Prediksi mengembalikan `label` dan `confidence`.
+
+```bash
+curl -fsS http://127.0.0.1:5101/health
+curl -fsS -F 'file=@tests/fixtures/golden_retriever.jpg;type=image/jpeg' \
+  http://127.0.0.1:5101/predict
+```
+
+5. Untuk akses melalui domain, buka **Website → Reverse proxy → Add reverse proxy** di aaPanel dan isi Target URL `http://127.0.0.1:5101`. Atur `client_max_body_size 10M;` di Nginx agar unggahan hingga batas API `5 MiB` bisa diteruskan. Aktifkan HTTPS dan atur pembatasan akses di proxy jika hanya dosen atau tim yang boleh membuka API.
+
+#### Jika build gagal mengakses PyTorch di aaPanel
+
+Jika pip terus mengulang `Network is unreachable`, hentikan build dengan **Ctrl+C**, lalu bandingkan akses dari host Debian dan jaringan default container:
+
+```bash
+curl -4 -fsSL --max-time 20 -o /dev/null -w 'Host HTTP %{http_code}\n' \
+  https://download.pytorch.org/whl/cpu/torch/
+docker run --rm python:3.11-slim python -c \
+  'from urllib.request import urlopen; print("Container HTTP", urlopen("https://download.pytorch.org/whl/cpu/torch/", timeout=15).status)'
+```
+
+Jika host memberi `HTTP 200` dan container gagal, coba jaringan host untuk unduhan saat build. Build di bawah otomatis berjalan setelah tes jaringan host berhasil. Gunakan pengaturan ini pada Dockerfile yang sudah kalian tinjau. Untuk menjalankan API, gunakan pemetaan port pada langkah 3. [Jaringan saat build](https://docs.docker.com/reference/cli/docker/buildx/build/#network)
+
+```bash
+docker run --rm --network=host python:3.11-slim python -c \
+  'from urllib.request import urlopen; print("Host-network HTTP", urlopen("https://download.pytorch.org/whl/cpu/torch/", timeout=15).status)' \
+&& docker build --network=host --progress=plain -t uas-image-api:local .
+```
+
+Jika host juga gagal mengakses indeks, periksa koneksi keluar atau proxy server terlebih dahulu. Lihat [urutan rekam ulang demo](docs/PANDUAN-BELAJAR.md#merekam-ulang-demo-di-aapanel) untuk memulai lagi dengan container proyek yang baru.
 
 ### Troubleshooting Umum
 
 - **Port `5100` sudah terpakai di host:** Ganti port host menjadi misalnya `5101` (`-p 127.0.0.1:5101:5100` atau `--port 5101`), lalu akses `http://127.0.0.1:5101`.
+- **Browser menampilkan `404` saat membuka alamat dasar:** Buka `/docs` atau `/health` di port host yang benar. Jika `docker run` baru saja gagal bind, respons pada port lama datang dari layanan yang sudah memakai port tersebut.
+- **`Connection refused` setelah mengganti port:** Jalankan container dengan pemetaan port yang baru. Periksa status dengan `docker ps -a` dan baca log startup sebelum mencoba URL baru.
 - **Error `curl` ke `127.0.0.1` saat memakai proxy:** Tambahkan `--noproxy "*"` pada perintah `curl.exe` agar trafik localhost tidak dilewatkan ke HTTP proxy.
 - **`docker build` gagal karena `http_proxy` lokal (`127.0.0.1:...`):** Hapus sementara variabel `http_proxy`/`https_proxy` di shell sebelum menjalankan `docker build`.
 
