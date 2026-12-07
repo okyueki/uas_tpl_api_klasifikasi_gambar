@@ -2,6 +2,8 @@
 
 Layanan HTTP berbasis **FastAPI**, **PyTorch CPU**, dan **Docker** untuk mengklasifikasikan objek gambar (JPEG/PNG) ke dalam 1.000 kategori **ImageNet-1K** menggunakan model pretrained `torchvision`.
 
+Untuk membuat sistem ini sendiri dari folder kosong, ikuti [panduan praktikum langkah demi langkah](docs/PANDUAN-BELAJAR.md).
+
 ## Masalah, Tujuan, dan Solusi
 
 - **Masalah:** Aplikasi yang membutuhkan pengenalan objek dari foto memerlukan antarmuka HTTP standar untuk memanggil model AI tanpa harus melatih model dari awal.
@@ -99,21 +101,31 @@ pip check
 
 ```powershell
 # Default: mobilenet_v3_large
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 5100
 ```
 
 Untuk mengganti kandidat model secara lokal:
 
 ```powershell
 $env:MODEL_NAME = "efficientnet_b0"
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 5100
 ```
 
 ## Cara Instalasi & Menjalankan via Docker
 
 Satu `Dockerfile` memakai `python:3.11-slim`, user non-root (`appuser`), dan menyertakan cache kedua bobot di `/opt/torch-cache` sehingga container dapat berjalan tanpa akses internet.
 
-### 1. Clone Repositori dari GitHub
+### 1. Pasang dan cek Docker
+
+| Sistem operasi | Cara pemasangan |
+|---|---|
+| Debian | Pasang Docker Engine dan plugin Buildx dari repositori resmi. [Panduan Docker untuk Debian](https://docs.docker.com/engine/install/debian/) |
+| Windows | Pasang dan buka Docker Desktop, lalu gunakan mode Linux containers dengan backend WSL 2. [Panduan Docker untuk Windows](https://docs.docker.com/desktop/setup/install/windows-install/) |
+| macOS | Pasang dan buka Docker Desktop sesuai jenis prosesor, Intel atau Apple Silicon. [Panduan Docker untuk macOS](https://docs.docker.com/desktop/setup/install/mac-install/) |
+
+Jalankan `docker version` dan pastikan bagian `Server` tampil. Jalankan juga `docker buildx version` untuk mengecek Buildx. Proses build memerlukan internet untuk mengunduh image dasar, paket, dan bobot model.
+
+### 2. Clone Repositori dari GitHub
 
 Jika branch `feat/uas-image-api` belum di-merge ke `main`, clone secara eksplisit dari branch `feat/uas-image-api`:
 
@@ -124,27 +136,35 @@ cd uas_tpl_api_klasifikasi_gambar
 
 *(Jika sudah di-merge ke `main`, cukup jalankan `git clone https://github.com/okyueki/uas_tpl_api_klasifikasi_gambar.git`.)*
 
-### 2. Build & Jalankan di Lokal (Windows PowerShell)
+### 3. Build dan jalankan di Debian, Windows, atau macOS
 
-```powershell
-# 1. Build image (menginstal dependensi CPU & meng-cache kedua bobot ImageNet)
+Jalankan perintah berikut dari folder yang berisi `Dockerfile` melalui PowerShell di Windows atau terminal di Debian dan macOS. Docker mengikuti arsitektur host secara default, yaitu `linux/amd64` pada Intel/AMD x86-64 dan `linux/arm64` pada Apple Silicon atau Debian ARM64.
+
+```sh
 docker build -t uas-image-api:local .
-
-# 2. Jalankan default (mobilenet_v3_large)
-docker run --rm -d --name uas-image-api -p 127.0.0.1:8000:8000 uas-image-api:local
-
-# Atau jalankan kandidat kedua (efficientnet_b0)
-docker run --rm -d --name uas-image-api -e MODEL_NAME=efficientnet_b0 -p 127.0.0.1:8000:8000 uas-image-api:local
-
-# 3. (Opsional) Uji mode offline tanpa jaringan
-docker run --rm -d --name uas-image-api-offline --network none uas-image-api:local
-docker stop uas-image-api-offline
-
-# 4. Hentikan container saat selesai
-docker stop uas-image-api
+docker run --rm -d --name uas-image-api -p 127.0.0.1:5100:5100 uas-image-api:local
 ```
 
-### 3. Deploy di VPS Linux / aaPanel
+Buka <http://127.0.0.1:5100/health> dan pastikan hasilnya `{"status":"ok"}`. Untuk mencoba prediksi, buka <http://127.0.0.1:5100/docs>, pilih `POST /predict`, lalu unggah foto JPEG atau PNG. Jika API belum merespons, cek startup dengan `docker logs uas-image-api`.
+
+Model default adalah `mobilenet_v3_large`. Untuk beralih ke `efficientnet_b0`, hentikan container yang sedang berjalan terlebih dahulu.
+
+```sh
+docker stop uas-image-api
+docker run --rm -d --name uas-image-api -e MODEL_NAME=efficientnet_b0 -p 127.0.0.1:5100:5100 uas-image-api:local
+```
+
+Untuk mencoba startup tanpa akses jaringan, jalankan container terpisah dan periksa lognya.
+
+```sh
+docker run --rm -d --name uas-image-api-offline --network none uas-image-api:local
+docker logs uas-image-api-offline
+docker stop uas-image-api-offline
+```
+
+Gunakan `docker stop uas-image-api` untuk menghentikan API lokal saat selesai.
+
+### 4. Deploy di VPS Linux / aaPanel
 
 1. Pastikan **Docker** sudah terpasang di VPS (lewat menu **Docker** di aaPanel atau SSH), dan ruang disk cukup (ukuran image gabungan sekitar `1,43 GB`). Jika RAM VPS terbatas (`1 GB`), siapkan swap `1–2 GB` terlebih dahulu.
 2. Masuk ke folder proyek hasil `git clone`, lalu build dengan BuildKit aktif dan jalankan container agar otomatis hidup kembali saat VPS reboot:
@@ -155,38 +175,38 @@ DOCKER_BUILDKIT=1 docker build -t uas-image-api:local .
 
 # 2. Jalankan container (bind ke localhost untuk dipakai di belakang Reverse Proxy aaPanel)
 docker run -d --restart unless-stopped --name uas-image-api \
-  -p 127.0.0.1:8000:8000 uas-image-api:local
+  -p 127.0.0.1:5100:5100 uas-image-api:local
 
 # 3. Verifikasi service aktif
-curl -f http://127.0.0.1:8000/health
+curl -f http://127.0.0.1:5100/health
 ```
 
 3. **Integrasi Reverse Proxy aaPanel (Direkomendasikan):**
-   - Buat website/domain di menu **Website** aaPanel → buka **Reverse proxy** → **Add reverse proxy** dengan Target URL `http://127.0.0.1:8000`.
+   - Buat website/domain di menu **Website** aaPanel → buka **Reverse proxy** → **Add reverse proxy** dengan Target URL `http://127.0.0.1:5100`.
    - Pada konfigurasi Nginx site tersebut, pastikan `client_max_body_size` minimal `10M;` agar unggahan gambar hingga batas API (`5 MiB`) tidak tertahan oleh Nginx.
    - Aktifkan SSL (Let's Encrypt) pada tab **SSL** bila menggunakan domain publik.
-4. **Akses langsung tanpa domain (opsional):** ganti `-p 127.0.0.1:8000:8000` menjadi `-p 8000:8000`, lalu buka port `8000` pada menu **Security** aaPanel dan firewall provider VPS.
+4. **Akses langsung tanpa domain (opsional):** ganti `-p 127.0.0.1:5100:5100` menjadi `-p 5100:5100`, lalu buka port `5100` pada menu **Security** aaPanel dan firewall provider VPS.
 
 ### Troubleshooting Umum
 
-- **Port `8000` sudah terpakai di host:** Ganti port host menjadi misalnya `18000` (`-p 127.0.0.1:18000:8000` atau `--port 18000`), lalu akses `http://127.0.0.1:18000`.
+- **Port `5100` sudah terpakai di host:** Ganti port host menjadi misalnya `5101` (`-p 127.0.0.1:5101:5100` atau `--port 5101`), lalu akses `http://127.0.0.1:5101`.
 - **Error `curl` ke `127.0.0.1` saat memakai proxy:** Tambahkan `--noproxy "*"` pada perintah `curl.exe` agar trafik localhost tidak dilewatkan ke HTTP proxy.
 - **`docker build` gagal karena `http_proxy` lokal (`127.0.0.1:...`):** Hapus sementara variabel `http_proxy`/`https_proxy` di shell sebelum menjalankan `docker build`.
 
 ## Contoh Penggunaan & Swagger UI
 
-- **Swagger UI:** Buka `http://127.0.0.1:8000/docs` di browser untuk menguji endpoint secara interaktif.
+- **Swagger UI:** Buka `http://127.0.0.1:5100/docs` di browser untuk menguji endpoint secara interaktif.
 - **Health check:**
 
 ```powershell
-curl.exe -f http://127.0.0.1:8000/health
+curl.exe -f http://127.0.0.1:5100/health
 ```
 
 - **Prediksi JPEG & PNG:**
 
 ```powershell
-curl.exe -f -F "file=@tests/fixtures/golden_retriever.jpg;type=image/jpeg" http://127.0.0.1:8000/predict
-curl.exe -f -F "file=@tests/fixtures/coffee_mug.png;type=image/png" http://127.0.0.1:8000/predict
+curl.exe -f -F "file=@tests/fixtures/golden_retriever.jpg;type=image/jpeg" http://127.0.0.1:5100/predict
+curl.exe -f -F "file=@tests/fixtures/coffee_mug.png;type=image/png" http://127.0.0.1:5100/predict
 ```
 
 **Contoh ilustratif format respons JSON (200 OK):**
@@ -212,7 +232,7 @@ python -m pytest -q -m "not integration"
 python -m pytest -q -s -m integration
 
 # Benchmark klien (membutuhkan httpx dari requirements-dev.txt)
-python scripts/benchmark.py --base-url http://127.0.0.1:8000 --model-label mobilenet_v3_large --round-label R1 --warmup 5 --cycles 10 --csv-out docs/benchmark_results.csv
+python scripts/benchmark.py --base-url http://127.0.0.1:5100 --model-label mobilenet_v3_large --round-label R1 --warmup 5 --cycles 10 --csv-out docs/benchmark_results.csv
 ```
 
 ## Dokumentasi Keputusan & Laporan
